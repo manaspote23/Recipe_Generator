@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pantry Chef AI - Smart Recipe Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- 
+    Chosen Palette: Warm Neutrals with a Golden Amber Accent
+    Application Structure Plan: A single-page, task-oriented application centered around a user input form and a dynamic output area. The user enters ingredients/preferences, clicks generate, and the recipe appears below after an API call. This linear flow is the most intuitive for a single-purpose tool, removing distractions and focusing the user on the generation task. State changes (loading, success, error) are handled visually within the output area.
+    Visualization & Content Choices: The core of this app is text generation, not data visualization. Therefore, standard HTML form elements (`textarea`, `select`, `button`) are used for input. The primary output is a block of formatted text. Report Info (user ingredients) -> Goal (Generate Recipe) -> Presentation (Styled HTML text block) -> Interaction (Form submission) -> Justification (Direct and clear for text-based output). The AI response, which is in Markdown format, will be parsed into styled HTML for readability. Library/Method: Vanilla JS `fetch` for API calls, custom JS for simple Markdown-to-HTML parsing.
+    CONFIRMATION: NO SVG graphics used. NO Mermaid JS used.
+    -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            /* Aesthetic Background Image Styling */
+            /* Using a public, direct URL for a rustic kitchen background */
+            background-image: url(p.jpg);
+            background-size: cover;
+            background-attachment: fixed;
+            background-position: center;
+        }
+        .form-input, .form-select {
+            transition: all 0.2s ease-in-out;
+            /* Ensure input backgrounds are solid white for maximum readability over translucent cards */
+            background-color: white; 
+            border-radius: 0.5rem; /* Smoother corners on inputs */
+        }
+        /* Updated focus styling for a warmer amber glow */
+        .form-input:focus, .form-select:focus {
+            box-shadow: 0 0 0 2px #FCD34D, 0 0 0 4px #D97706; /* amber-300 / amber-600 */
+            border-color: #D97706;
+            outline: none;
+        }
+        /* Updated loader color to match the amber theme */
+        .loader {
+            width: 48px;
+            height: 48px;
+            border: 5px solid #D97706; /* Amber-600 */
+            border-bottom-color: transparent;
+            border-radius: 50%;
+            display: inline-block;
+            box-sizing: border-box;
+            animation: rotation 1s linear infinite;
+        }
+        @keyframes rotation {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Custom styles for generated recipe content */
+        #recipeOutput h2 {
+            font-size: 1.75rem; /* Slightly larger headings */
+            font-weight: 800;
+            color: #D97706; /* Amber heading color */
+            margin-top: 1.5rem;
+            margin-bottom: 1rem;
+        }
+        #recipeOutput h3 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            margin-top: 1.25rem;
+            margin-bottom: 0.75rem;
+        }
+        #recipeOutput ul, #recipeOutput ol {
+            margin-left: 1.75rem;
+            margin-bottom: 1rem;
+            list-style-position: outside;
+        }
+        #recipeOutput ul {
+            list-style-type: disc;
+        }
+        #recipeOutput ol {
+            list-style-type: decimal;
+        }
+        #recipeOutput li {
+            margin-bottom: 0.4rem;
+            line-height: 1.5;
+        }
+        #recipeOutput strong, #recipeOutput b {
+            font-weight: 700;
+            color: #4B5563; /* Darker gray for key terms */
+        }
+        #recipeOutput em, #recipeOutput i {
+            font-style: italic;
+        }
+    </style>
+</head>
+<body class="text-gray-800 antialiased">
+    <div class="container mx-auto max-w-3xl px-4 py-12 sm:py-16">
+        <header class="text-center mb-10">
+            <h1 class="text-5xl sm:text-6xl font-extrabold text-gray-900 drop-shadow-md">👨‍🍳 Pantry Chef AI</h1>
+            <h3 class="mt-3 text-xl text-gray-100/80 [text-shadow:1px_1px_3px_#1F2937] drop-shadow-lg font-medium" style="color:whitesmoke;">Create a delicious, custom meal from what you already have.</h3>
+        </header>
+
+        <main>
+            <!-- Input Form Card -->
+            <div class="bg-white/95 backdrop-blur-sm rounded-2xl shadow-2xl p-8 sm:p-10 border border-gray-100">
+                <form id="recipeForm">
+                    <div class="space-y-6">
+                        <!-- Removed API Key Input Field -->
+
+                        <div>
+                            <label for="ingredients" class="block text-lg font-semibold text-gray-700 mb-2">What ingredients do you have?</label>
+                            <textarea id="ingredients" name="ingredients" rows="5" class="form-input block w-full rounded-xl border-gray-300 shadow-lg text-base p-4" placeholder="e.g., chicken breast, canned tomatoes, pasta, garlic, a splash of wine"></textarea>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-8">
+                            <div>
+                                <label for="cuisine" class="block text-lg font-semibold text-gray-700 mb-2">Cuisine Preference</label>
+                                <select id="cuisine" name="cuisine" class="form-select block w-full rounded-xl border-gray-300 shadow-md text-base p-3">
+                                    <option>Any</option>
+                                    <option>Italian</option>
+                                    <option>Mexican</option>
+                                    <option>Asian</option>
+                                    <option>Indian</option>
+                                    <option>French</option>
+                                    <option>Comfort Food</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="dietary" class="block text-lg font-semibold text-gray-700 mb-2">Dietary Needs</label>
+                                <select id="dietary" name="dietary" class="form-select block w-full rounded-xl border-gray-300 shadow-md text-base p-3">
+                                    <option>None</option>
+                                    <option>Vegetarian</option>
+                                    <option>Vegan</option>
+                                    <option>Gluten-Free</option>
+                                    <option>Low-Carb</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-10">
+                        <button type="submit" class="w-full bg-amber-600 text-white font-extrabold text-lg py-4 px-4 rounded-xl shadow-xl hover:bg-amber-700 focus:outline-none focus:ring-4 focus:ring-offset-2 focus:ring-amber-500 transition-all duration-200 transform hover:scale-[1.01] active:scale-[0.99]">
+                            🔥 Generate Your Recipe
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Output Display Card -->
+            <div id="outputArea" class="mt-10 bg-white/95 backdrop-blur-sm rounded-2xl shadow-2xl p-8 sm:p-10 min-h-[15rem] flex items-center justify-center border border-gray-100">
+                <div id="placeholder" class="text-center text-gray-500 space-y-3">
+                    <p class="text-4xl">🔪</p>
+                    <p class="text-xl font-medium">Ready to Cook? Enter your ingredients above!</p>
+                </div>
+                <div id="loaderContainer" class="hidden text-center">
+                    <div class="loader mx-auto"></div>
+                    <p class="mt-4 text-xl font-semibold text-amber-700">The chef is busy crafting your culinary masterpiece...</p>
+                </div>
+                <div id="recipeOutput" class="w-full prose max-w-none text-gray-800"></div>
+                <div id="errorDisplay" class="hidden text-center text-red-600 font-bold text-lg"></div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const form = document.getElementById('recipeForm');
+        const placeholder = document.getElementById('placeholder');
+        const loaderContainer = document.getElementById('loaderContainer');
+        const recipeOutput = document.getElementById('recipeOutput');
+        const errorDisplay = document.getElementById('errorDisplay');
+        
+        const API_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+        const MAX_RETRIES = 3;
+        const INITIAL_DELAY = 1000; // 1 second
+        
+        // Key is hardcoded here (will be filled by the runtime environment)
+        const apiKey = "AIzaSyBNs4SLfPudC0UevhGffI6EFE9rAZ6UaMk"; 
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const ingredients = document.getElementById('ingredients').value.trim();
+            const cuisine = document.getElementById('cuisine').value;
+            const dietary = document.getElementById('dietary').value;
+
+            if (!ingredients) {
+                displayError("Please enter at least one ingredient before generating a recipe.");
+                return;
+            }
+            
+            showLoadingState();
+
+            const prompt = `
+                You are a highly creative and experienced chef AI, focusing on feasibility and flavor. Generate ONE unique and feasible recipe based on the user's input.
+                
+                **Ingredients Available:** ${ingredients}
+                **Desired Cuisine:** ${cuisine}
+                **Dietary Needs:** ${dietary}
+                
+                The recipe MUST be formatted clearly using Markdown and include:
+                1. **A Creative Recipe Title** (as an H2 heading: ## Title)
+                2. **Prep Time & Cook Time** (in bold on a single line, clearly separated)
+                3. **Ingredients List** with specific, realistic quantities (as a bulleted list under an H3 heading).
+                4. **Step-by-Step Instructions** (as a numbered list under an H3 heading).
+                5. **A Chef's Tip/Serving Suggestion** (in italics at the very end).
+            `;
+
+            try {
+                const recipeText = await generateRecipeWithRetry(prompt, apiKey);
+                if (recipeText) {
+                    const formattedHtml = parseMarkdown(recipeText);
+                    displayRecipe(formattedHtml);
+                }
+            } catch (error) {
+                displayError(error.message);
+            }
+        });
+
+        async function generateRecipeWithRetry(prompt, apiKey) {
+            let delay = INITIAL_DELAY;
+            for (let i = 0; i < MAX_RETRIES; i++) {
+                try {
+                    const response = await fetch(`${API_URL}?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+                    });
+
+                    if (!response.ok) {
+                        if (response.status === 503 || response.status === 429) {
+                            throw new Error(`Server overloaded (status ${response.status}). Retrying...`);
+                        }
+                        const errorData = await response.json();
+                        throw new Error(errorData.error.message || `HTTP error! status: ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    return data.candidates[0].content.parts[0].text;
+                } catch (error) {
+                    if (i === MAX_RETRIES - 1) {
+                         throw new Error(`Failed to generate recipe after multiple retries. The server might be busy. Please try again later.`);
+                    }
+                    console.warn(`Attempt ${i+1} failed. Retrying in ${delay/1000}s...`);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2; // Exponential backoff
+                }
+            }
+        }
+        
+        function parseMarkdown(text) {
+            // Basic markdown to HTML conversion for improved output look
+            return text
+                .replace(/^## (.*$)/gim, '<h2>$1</h2>')
+                .replace(/^### (.*$)/gim, '<h3>$1</h3>')
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                .replace(/^\s*[-*] (.*$)/gim, '<ul><li>$1</li></ul>')
+                .replace(/^\s*\d+\. (.*$)/gim, '<ol><li>$1</li></ol>')
+                // Clean up consecutive lists created by the regex
+                .replace(/<\/ul>\s*<ul>/g, '')
+                .replace(/<\/ol>\s*<ol>/g, '');
+        }
+
+        function showLoadingState() {
+            placeholder.classList.add('hidden');
+            errorDisplay.classList.add('hidden');
+            recipeOutput.innerHTML = '';
+            recipeOutput.classList.add('hidden');
+            loaderContainer.classList.remove('hidden');
+        }
+
+        function displayRecipe(htmlContent) {
+            loaderContainer.classList.add('hidden');
+            recipeOutput.innerHTML = htmlContent;
+            recipeOutput.classList.remove('hidden');
+        }
+
+        function displayError(message) {
+            loaderContainer.classList.add('hidden');
+            placeholder.classList.add('hidden');
+            recipeOutput.classList.add('hidden');
+            errorDisplay.textContent = `❌ Error: ${message}`;
+            errorDisplay.classList.remove('hidden');
+        }
+
+    </script>
+</body>
+</html>
